@@ -370,6 +370,30 @@ pub enum MessagesCmd {
         #[arg(long = "file")]
         files: Vec<String>,
     },
+    /// Publish a live typing indicator for a channel or thread
+    Typing {
+        /// Channel UUID
+        #[arg(long)]
+        channel: String,
+        /// Immediate parent event ID when typing in a thread
+        #[arg(long)]
+        reply_to: Option<String>,
+    },
+    /// Publish a targeted live status for a channel message
+    Status {
+        /// Channel UUID
+        #[arg(long)]
+        channel: String,
+        /// Message event ID whose author receives the status
+        #[arg(long)]
+        event: String,
+        /// Recipient pubkey in 64-character hex format
+        #[arg(long)]
+        recipient: String,
+        /// Status: read, working, done, or failed
+        #[arg(long)]
+        status: String,
+    },
     /// Send a code diff / patch to a channel
     SendDiff {
         /// Channel UUID

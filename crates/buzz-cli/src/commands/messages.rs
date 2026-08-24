@@ -578,6 +578,50 @@ pub async fn cmd_send_message(
     Ok(())
 }
 
+/// Publish one ephemeral typing indicator.
+pub async fn cmd_send_typing(
+    client: &BuzzClient,
+    channel_id: &str,
+    reply_to: Option<&str>,
+) -> Result<(), CliError> {
+    let channel_uuid = parse_uuid(channel_id)?;
+    let thread_ref = if let Some(parent_event_id) = reply_to {
+        validate_hex64(parent_event_id)?;
+        let parent_event_id = parse_event_id(parent_event_id)?;
+        Some(ThreadRef {
+            root_event_id: parent_event_id,
+            parent_event_id,
+        })
+    } else {
+        None
+    };
+    let builder = buzz_sdk::build_typing_indicator(channel_uuid, thread_ref.as_ref())
+        .map_err(|e| CliError::Other(format!("build_typing_indicator failed: {e}")))?;
+    let event = client.sign_event(builder)?;
+    let resp = client.publish_ephemeral_event(event).await?;
+    println!("{}", normalize_write_response(&resp));
+    Ok(())
+}
+
+/// Publish a targeted ephemeral status for a message author.
+pub async fn cmd_send_message_status(
+    client: &BuzzClient,
+    channel_id: &str,
+    event_id: &str,
+    recipient: &str,
+    status: &str,
+) -> Result<(), CliError> {
+    let channel_uuid = parse_uuid(channel_id)?;
+    validate_hex64(event_id)?;
+    let target_event_id = parse_event_id(event_id)?;
+    let builder = buzz_sdk::build_message_status(channel_uuid, target_event_id, recipient, status)
+        .map_err(|e| CliError::Other(format!("build_message_status failed: {e}")))?;
+    let event = client.sign_event(builder)?;
+    let resp = client.publish_ephemeral_event(event).await?;
+    println!("{}", normalize_write_response(&resp));
+    Ok(())
+}
+
 pub struct SendDiffParams {
     pub channel_id: String,
     pub diff: String,
@@ -779,6 +823,15 @@ pub async fn dispatch(
             )
             .await
         }
+        MessagesCmd::Typing { channel, reply_to } => {
+            cmd_send_typing(client, &channel, reply_to.as_deref()).await
+        }
+        MessagesCmd::Status {
+            channel,
+            event,
+            recipient,
+            status,
+        } => cmd_send_message_status(client, &channel, &event, &recipient, &status).await,
         MessagesCmd::SendDiff {
             channel,
             diff,

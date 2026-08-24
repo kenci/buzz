@@ -1,4 +1,5 @@
 import * as React from "react";
+import { CheckCheck, CircleAlert, Eye, LoaderCircle } from "lucide-react";
 
 import {
   depthGuideActionsEqual,
@@ -45,9 +46,25 @@ import { MessageAuthorText, MessageHeaderRow } from "./MessageHeader";
 import { MessageTimestamp } from "./MessageTimestamp";
 import { WaveMessageAttachment } from "./WaveMessageAttachment";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/ui/tooltip";
+import { useAgentMessageStatus } from "@/features/messages/useAgentMessageStatus";
 
 const DiffMessage = React.lazy(() => import("./DiffMessage"));
 const DiffMessageExpanded = React.lazy(() => import("./DiffMessageExpanded"));
+
+const AGENT_STATUS_PRESENTATION = {
+  read: { Icon: Eye, label: "gelesen", className: "text-primary/80" },
+  working: {
+    Icon: LoaderCircle,
+    label: "arbeitet",
+    className: "animate-spin text-primary/80",
+  },
+  done: { Icon: CheckCheck, label: "beantwortet", className: "text-primary" },
+  failed: {
+    Icon: CircleAlert,
+    label: "fehlgeschlagen",
+    className: "text-destructive",
+  },
+} as const;
 
 export type ThreadDepthGuideAction = {
   active?: boolean;
@@ -236,6 +253,14 @@ export const MessageRow = React.memo(
       message.tags,
     );
     const bodyOffsetClass = emojiOnly ? "mt-1" : "-mt-0.5";
+
+    const agentMessageStatus = useAgentMessageStatus(
+      message.id,
+      message.pubkey,
+    );
+    const agentStatusPresentation = agentMessageStatus
+      ? AGENT_STATUS_PRESENTATION[agentMessageStatus.status]
+      : null;
 
     const { nonDmChannelNames: channelNames } = useChannelNavigation();
 
@@ -502,8 +527,34 @@ export const MessageRow = React.memo(
     );
 
     const statusMetadataNode =
-      message.pending || message.edited ? (
+      message.pending || message.edited || agentStatusPresentation ? (
         <>
+          {agentStatusPresentation ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span
+                  aria-label={`Agent: ${agentStatusPresentation.label}`}
+                  className={cn(
+                    "inline-flex items-center gap-1",
+                    agentStatusPresentation.className,
+                  )}
+                  data-testid={`message-agent-status-${agentMessageStatus?.status}`}
+                  role="img"
+                >
+                  <agentStatusPresentation.Icon
+                    aria-hidden="true"
+                    className="size-3"
+                  />
+                  <span className="sr-only">
+                    {agentStatusPresentation.label}
+                  </span>
+                </span>
+              </TooltipTrigger>
+              <TooltipContent>
+                Agent: {agentStatusPresentation.label}
+              </TooltipContent>
+            </Tooltip>
+          ) : null}
           {message.pending ? (
             <p className="font-medium text-primary/80">Sending</p>
           ) : null}

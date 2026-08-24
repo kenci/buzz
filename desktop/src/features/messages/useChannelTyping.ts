@@ -72,7 +72,6 @@ export function useChannelTyping(
   relaySelfPubkey?: string | null,
 ) {
   const channelId = channel?.id ?? null;
-  const channelType = channel?.channelType ?? null;
   const [typingByPubkey, setTypingByPubkey] = useState<TypingState>({});
   const normalizedCurrentPubkey = currentPubkey?.toLowerCase();
   const typingSuppressUntilByPubkeyRef = useRef<Record<string, number>>({});
@@ -177,7 +176,7 @@ export function useChannelTyping(
   }, [channelId, latestMessageEvent, relaySelfPubkey]);
 
   useEffect(() => {
-    if (!channelId || channelType === "forum") {
+    if (!channelId) {
       return;
     }
 
@@ -212,7 +211,7 @@ export function useChannelTyping(
         void cleanup();
       }
     };
-  }, [channelId, channelType]);
+  }, [channelId]);
 
   const hasActiveTypers = Object.keys(typingByPubkey).length > 0;
 

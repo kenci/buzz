@@ -39,6 +39,7 @@ import { useThreadViewMode } from "@/features/channels/lib/threadViewModePrefere
 import { useThreadViewModeSwitch } from "@/features/channels/ui/useThreadViewModeSwitch";
 import { useFocusDrawerPresence } from "@/features/channels/ui/useFocusDrawerPresence";
 import { useChannelWorkingAgentPubkeys } from "@/features/agents/agentWorkingSignal";
+import { AgentMessageStatusProvider } from "@/features/messages/useAgentMessageStatus";
 import { BotActivityComposerAction } from "@/features/channels/ui/BotActivityBar";
 import { ChannelComposerActivityAccessory } from "@/features/channels/ui/ChannelComposerActivityAccessory";
 import {
@@ -580,7 +581,7 @@ export const ChannelPane = React.memo(function ChannelPane({
     isSinglePanelView,
     useSplitAuxiliaryPane,
   });
-  return (
+  const channelPaneContent = (
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-row overflow-hidden">
       {!isSinglePanelView ? (
         <div
@@ -983,5 +984,13 @@ export const ChannelPane = React.memo(function ChannelPane({
         ) : null}
       </AnimatePresence>
     </div>
+  );
+  return (
+    <AgentMessageStatusProvider
+      channelId={activeChannel?.id ?? null}
+      currentPubkey={currentPubkey}
+    >
+      {channelPaneContent}
+    </AgentMessageStatusProvider>
   );
 });

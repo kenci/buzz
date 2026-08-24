@@ -10,16 +10,17 @@ use buzz_core::{
         KIND_GIT_PR_UPDATE, KIND_GIT_PULL_REQUEST, KIND_GIT_REPO_ANNOUNCEMENT,
         KIND_GIT_STATUS_CLOSED, KIND_GIT_STATUS_DRAFT, KIND_GIT_STATUS_MERGED,
         KIND_GIT_STATUS_OPEN, KIND_IA_ARCHIVE_REQUEST, KIND_IA_UNARCHIVE_REQUEST,
-        KIND_MODERATION_BAN, KIND_MODERATION_RESOLVE_REPORT, KIND_MODERATION_TIMEOUT,
-        KIND_MODERATION_UNBAN, KIND_MODERATION_UNTIMEOUT, KIND_PRESENCE_UPDATE, KIND_USER_STATUS,
-        KIND_WORKFLOW_DEF, KIND_WORKFLOW_TRIGGER,
+        KIND_MESSAGE_STATUS, KIND_MODERATION_BAN, KIND_MODERATION_RESOLVE_REPORT,
+        KIND_MODERATION_TIMEOUT, KIND_MODERATION_UNBAN, KIND_MODERATION_UNTIMEOUT,
+        KIND_PRESENCE_UPDATE, KIND_TYPING_INDICATOR, KIND_USER_STATUS, KIND_WORKFLOW_DEF,
+        KIND_WORKFLOW_TRIGGER,
     },
     observer::{
         content_looks_like_nip44, OBSERVER_AGENT_TAG, OBSERVER_FRAME_CONTROL, OBSERVER_FRAME_TAG,
         OBSERVER_FRAME_TELEMETRY,
     },
 };
-use nostr::{EventBuilder, Kind, Tag};
+use nostr::{EventBuilder, EventId, Kind, Tag};
 use uuid::Uuid;
 
 use crate::{
@@ -235,6 +236,53 @@ pub fn build_message(
     }
     imeta_tags(media_tags, &mut tags)?;
     Ok(EventBuilder::new(Kind::Custom(9), content).tags(tags))
+}
+
+/// Build a live typing indicator for a channel.
+///
+/// Typing events are ephemeral and are never part of message history. When a
+/// thread reference is supplied, the same NIP-10 markers as a message are
+/// emitted so clients can show the indicator in the correct thread.
+pub fn build_typing_indicator(
+    channel_id: Uuid,
+    thread_ref: Option<&ThreadRef>,
+) -> Result<EventBuilder, SdkError> {
+    let mut tags = vec![tag(&["h", &channel_id.to_string()])?];
+    if let Some(thread_ref) = thread_ref {
+        thread_tags(thread_ref, &mut tags)?;
+    }
+    Ok(EventBuilder::new(Kind::Custom(KIND_TYPING_INDICATOR as u16), "").tags(tags))
+}
+
+/// Build a targeted live status for a channel message.
+///
+/// The relay uses the `p` tag to deliver the event only to the message
+/// author's devices. Supported statuses are `read`, `working`, `done`, and
+/// `failed`; the value is carried both as content and as a `status` tag for
+/// clients that prefer structured tags.
+pub fn build_message_status(
+    channel_id: Uuid,
+    message_id: EventId,
+    recipient_pubkey: &str,
+    status: &str,
+) -> Result<EventBuilder, SdkError> {
+    match status {
+        "read" | "working" | "done" | "failed" => {}
+        _ => {
+            return Err(SdkError::InvalidInput(format!(
+                "status must be read, working, done, or failed (got: {status})"
+            )))
+        }
+    }
+    let recipient_pubkey = check_pubkey_hex(recipient_pubkey, "recipient_pubkey")?;
+    let message_id = message_id.to_hex();
+    let tags = vec![
+        tag(&["h", &channel_id.to_string()])?,
+        tag(&["e", &message_id])?,
+        tag(&["p", &recipient_pubkey])?,
+        tag(&["status", status])?,
+    ];
+    Ok(EventBuilder::new(Kind::Custom(KIND_MESSAGE_STATUS as u16), status).tags(tags))
 }
 
 /// Build an encrypted agent observer frame (kind 24200).
@@ -3404,6 +3452,41 @@ mod tests {
     #[test]
     fn presence_update_rejects_invalid_status() {
         let err = build_presence_update("dnd").unwrap_err();
+        assert!(matches!(err, SdkError::InvalidInput(_)));
+    }
+
+    #[test]
+    fn typing_indicator_carries_channel_and_thread_tags() {
+        let cid = uuid();
+        let parent = event_id();
+        let thread_ref = ThreadRef {
+            root_event_id: parent,
+            parent_event_id: parent,
+        };
+        let ev = sign(build_typing_indicator(cid, Some(&thread_ref)).unwrap());
+        assert_eq!(ev.kind.as_u16(), 20002);
+        assert_eq!(ev.content, "");
+        assert!(has_tag(&ev, "h", &cid.to_string()));
+        assert!(has_tag(&ev, "e", &parent.to_hex()));
+    }
+
+    #[test]
+    fn message_status_is_targeted_to_message_author() {
+        let cid = uuid();
+        let target = event_id();
+        let recipient = "a".repeat(64);
+        let ev = sign(build_message_status(cid, target, &recipient, "working").unwrap());
+        assert_eq!(ev.kind.as_u16(), 20003);
+        assert_eq!(ev.content, "working");
+        assert!(has_tag(&ev, "h", &cid.to_string()));
+        assert!(has_tag(&ev, "e", &target.to_hex()));
+        assert!(has_tag(&ev, "p", &recipient));
+        assert!(has_tag(&ev, "status", "working"));
+    }
+
+    #[test]
+    fn message_status_rejects_unknown_status() {
+        let err = build_message_status(uuid(), event_id(), &"a".repeat(64), "typing").unwrap_err();
         assert!(matches!(err, SdkError::InvalidInput(_)));
     }
 

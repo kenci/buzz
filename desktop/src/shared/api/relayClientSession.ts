@@ -7,6 +7,7 @@ import {
 import type { PresenceStatus, RelayEvent } from "@/shared/api/types";
 import {
   KIND_STREAM_MESSAGE,
+  KIND_MESSAGE_STATUS,
   KIND_TYPING_INDICATOR,
   KIND_USER_STATUS,
   CHANNEL_EVENT_KINDS,
@@ -405,6 +406,23 @@ export class RelayClient {
         "#h": [channelId],
         limit: 10,
         since: Math.floor(Date.now() / 1_000) - 10,
+      },
+      onEvent,
+    );
+  }
+
+  /** Subscribe to live agent statuses addressed to the current user. */
+  async subscribeToMessageStatuses(
+    channelId: string,
+    recipientPubkey: string,
+    onEvent: (event: RelayEvent) => void,
+  ) {
+    return this.subscribe(
+      {
+        kinds: [KIND_MESSAGE_STATUS],
+        "#h": [channelId],
+        "#p": [recipientPubkey.toLowerCase()],
+        limit: 0,
       },
       onEvent,
     );
